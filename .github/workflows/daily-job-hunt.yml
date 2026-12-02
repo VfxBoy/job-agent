@@ -1,0 +1,66 @@
+name: Daily job hunt
+
+on:
+  schedule:
+    # GitHub schedules run in UTC. These two times cover 5 PM Toronto in both
+    # winter (EST = 22:00 UTC) and summer (EDT = 21:00 UTC). The script itself
+    # checks the Toronto time and only sends one email per day.
+    - cron: "0 21 * * *"
+    - cron: "0 22 * * *"
+  workflow_dispatch: # adds a "Run workflow" button for manual runs
+    inputs:
+      quick_test:
+        description: "Quick test (about 4 API calls, sends a [TEST] email)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Restore memory (jobs already sent)
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: job-agent-state-${{ github.run_id }}
+          restore-keys: job-agent-state-
+
+      - name: Find, score and email jobs
+        run: node src/index.js
+        env:
+          QUICK_TEST: ${{ inputs.quick_test }}
+          # Job sources (missing ones are skipped)
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+          # AI — only the one you use needs to be set
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          # Email
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+
+      - name: Save memory
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: job-agent-state-${{ github.run_id }}
