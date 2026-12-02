@@ -23,7 +23,7 @@ export function buildReport({ scored, reviews, stats, dateLabel, provider, disco
   ${maybe.length ? section("Worth a look", `Score ${settings.minScoreToEmail}–6`, maybe.map(jobCard).join("")) : ""}
   ${!top.length && !maybe.length ? `<div style="background:#fff;border-radius:12px;padding:20px;font-size:15px">${stats.scored ? `None of the ${stats.scored} new jobs scored ${settings.minScoreToEmail}+ today.` : `No new matching jobs found today (${stats.fetched} found before filtering).`} The agent will check again tomorrow.</div>` : ""}
 
-  <p style="color:#a1a1aa;font-size:12px;margin-top:24px">Sources: ${e(stats.sources.join(", ") || "none")} · AI: ${e(provider)}${stats.errors.length ? `<br>Warnings: ${e(stats.errors.join(" | "))}` : ""}</p>
+  <p style="color:#a1a1aa;font-size:12px;margin-top:24px">Sources: ${e(stats.perSource ? Object.entries(stats.perSource).map(([k, n]) => `${k} (${n})`).join(", ") : stats.sources.join(", ") || "none")}${stats.dropped ? ` · Filtered out: ${e(stats.dropped)}` : ""} · AI: ${e(provider)}${stats.errors.length ? `<br>Warnings: ${e(stats.errors.join(" | "))}` : ""}</p>
 </div></body></html>`;
 
   return { subject, html };
