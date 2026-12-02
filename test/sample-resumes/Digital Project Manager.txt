@@ -1,5 +1,0 @@
-SAMPLE RESUME — Digital Project Manager
-Project manager for digital and creative projects: websites, apps, campaigns.
-- Delivered web and mobile projects end to end.
-- Coordinated designers, developers and clients.
-Tools: Jira, Trello, Figma.
