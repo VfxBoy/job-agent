@@ -18,7 +18,8 @@ const QUICK_TEST = process.env.QUICK_TEST === "1" || process.env.QUICK_TEST === 
 
 // Quick test: 1 search per source, 3 jobs scored, no extras — about 4 API calls total.
 if (QUICK_TEST) {
-  settings.searches = [settings.searches[0]];
+  // Broad title so the test always finds something to score
+  settings.searches = [settings.searches.find((x) => x.title === "Project Manager") || settings.searches[0]];
   settings.autoDiscoverTitles = false;
   settings.remoteAbroad = { ...settings.remoteAbroad, enabled: false };
   settings.maxJobsToScore = 3;
