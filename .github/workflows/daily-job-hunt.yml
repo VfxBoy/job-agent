@@ -1,132 +1,66 @@
 name: Daily job hunt
-2
 
-3
 on:
-4
   schedule:
-5
     # GitHub schedules run in UTC. These two times cover 5 PM Toronto in both
-6
     # winter (EST = 22:00 UTC) and summer (EDT = 21:00 UTC). The script itself
-7
     # checks the Toronto time and only sends one email per day.
-8
     - cron: "0 21 * * *"
-9
     - cron: "0 22 * * *"
-10
   workflow_dispatch: # adds a "Run workflow" button for manual runs
-11
     inputs:
-12
       quick_test:
-13
         description: "Quick test (about 4 API calls, sends a [TEST] email)"
-14
         type: boolean
-15
         default: true
-16
 
-17
 permissions:
-18
   contents: read
-19
 
-20
 jobs:
-21
   hunt:
-22
     runs-on: ubuntu-latest
-23
     timeout-minutes: 20
-24
     steps:
-25
       - uses: actions/checkout@v5
-26
 
-27
       - uses: actions/setup-node@v5
-28
         with:
-29
           node-version: 22
-30
           cache: npm
-31
 
-32
       - run: npm ci
-33
 
-34
       - name: Restore memory (jobs already sent)
-35
         uses: actions/cache/restore@v4
-36
         with:
-37
           path: state
-38
           key: job-agent-state-${{ github.run_id }}
-39
           restore-keys: job-agent-state-
-40
 
-41
       - name: Find, score and email jobs
-42
         run: node src/index.js
-43
         env:
-44
           QUICK_TEST: ${{ inputs.quick_test }}
-45
           # Job sources (missing ones are skipped)
-46
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
-47
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
-48
           RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
-49
           # AI — only the one you use needs to be set
-50
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
-51
           AI_MODEL: ${{ vars.AI_MODEL }}
-52
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-53
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-54
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-55
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-56
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
-57
           # Email
-58
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
-59
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-60
 
-61
       - name: Save memory
-62
         if: always() && hashFiles('state/state.json') != ''
-63
         uses: actions/cache/save@v4
-64
         with:
-65
           path: state
-66
           key: job-agent-state-${{ github.run_id }}
-67
