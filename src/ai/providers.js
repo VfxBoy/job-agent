@@ -1,0 +1,127 @@
+// One function, many AI providers. Swap with settings.ai.provider or the AI_PROVIDER env var.
+import settings from "../../settings.js";
+import { fetchJson } from "../util.js";
+
+export function activeProvider() {
+  return (process.env.AI_PROVIDER || settings.ai.provider).toLowerCase();
+}
+
+export function activeModel() {
+  const p = activeProvider();
+  return process.env.AI_MODEL || settings.ai.models[p] || "";
+}
+
+const KEY_FOR = {
+  nvidia: "NVIDIA_API_KEY",
+  claude: "ANTHROPIC_API_KEY",
+  gemini: "GEMINI_API_KEY",
+  openai: "OPENAI_API_KEY",
+};
+
+export function checkAiConfigured() {
+  const p = activeProvider();
+  if (p === "mock") return;
+  if (!KEY_FOR[p]) throw new Error(`Unknown AI provider "${p}". Use nvidia, claude, gemini or openai.`);
+  if (!process.env[KEY_FOR[p]]) throw new Error(`AI provider is "${p}" but secret ${KEY_FOR[p]} is not set.`);
+}
+
+/** Send a system + user prompt, get text back. */
+export async function chat({ system, user, maxTokens = 4000 }) {
+  const p = activeProvider();
+  const model = activeModel();
+
+  switch (p) {
+    case "nvidia":
+      return openAiCompatible("https://integrate.api.nvidia.com/v1", process.env.NVIDIA_API_KEY, model, system, user, maxTokens);
+    case "openai":
+      return openAiCompatible(process.env.OPENAI_BASE_URL || settings.ai.openaiBaseUrl, process.env.OPENAI_API_KEY, model, system, user, maxTokens);
+    case "claude":
+      return claude(model, system, user, maxTokens);
+    case "gemini":
+      return gemini(model, system, user, maxTokens);
+    case "mock":
+      return mock(user);
+    default:
+      throw new Error(`Unknown AI provider "${p}"`);
+  }
+}
+
+async function openAiCompatible(baseUrl, apiKey, model, system, user, maxTokens) {
+  const data = await fetchJson(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      temperature: 0.2,
+      max_tokens: maxTokens,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    }),
+  });
+  return data.choices?.[0]?.message?.content || "";
+}
+
+async function claude(model, system, user, maxTokens) {
+  const data = await fetchJson("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": process.env.ANTHROPIC_API_KEY,
+      "anthropic-version": "2023-06-01",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      system,
+      messages: [{ role: "user", content: user }],
+    }),
+  });
+  return (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+}
+
+async function gemini(model, system, user, maxTokens) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const data = await fetchJson(url, {
+    method: "POST",
+    headers: { "x-goog-api-key": process.env.GEMINI_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens, responseMimeType: "application/json" },
+    }),
+  });
+  return data.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
+}
+
+// Fake replies for offline testing (AI_PROVIDER=mock)
+function mock(user) {
+  if (user.includes("SUGGEST TITLES")) {
+    return JSON.stringify([
+      { title: "Post-Production Supervisor", reason: "Ran VFX delivery schedules across 20+ shows." },
+      { title: "VFX Coordinator", reason: "Coordinated artists across departments." },
+      { title: "Production Manager", reason: "Owned bids, budgets and vendor schedules." },
+    ]);
+  }
+  if (user.includes("RESUME TO REVIEW")) {
+    return JSON.stringify({
+      score: 7,
+      summary: "Solid creative-production background; needs more measurable PM outcomes.",
+      strengths: ["Strong VFX pipeline experience", "Team leadership"],
+      fixes: ["Add numbers: budgets, team size, deliveries", "Add PM tools (Jira, Shotgrid/Flow, MS Project)", "Lead summary with 'Project Manager' title"],
+    });
+  }
+  const ids = [...user.matchAll(/^JOB_ID: (\S+)/gm)].map((m) => m[1]);
+  return JSON.stringify(
+    ids.map((id, i) => ({
+      id,
+      score: 9 - (i % 6),
+      resume: i % 2 ? "Digital Project Manager" : "VFX Producer",
+      verdict: i % 6 < 3 ? "Apply" : "Maybe",
+      creative: i % 2 === 0,
+      why: "Mock reasoning: title and industry line up with your experience.",
+      edits: ["Mention Shotgrid/Flow and Jira", "Move budget-management bullet to the top"],
+    }))
+  );
+}

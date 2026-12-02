@@ -1,0 +1,21 @@
+{
+  "name": "job-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Daily job-hunting agent: finds jobs posted in the last 24h, scores them against your resumes, emails you at 5 PM.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "local": "node --env-file=.env src/index.js",
+    "preview": "DRY_RUN=1 node --env-file=.env src/index.js",
+    "test:mock": "MOCK_JOBS=1 AI_PROVIDER=mock DRY_RUN=1 RESUMES_DIR=test/sample-resumes node src/index.js"
+  },
+  "dependencies": {
+    "mammoth": "^1.8.0",
+    "nodemailer": "^6.9.16",
+    "unpdf": "^2.2.3"
+  }
+}
