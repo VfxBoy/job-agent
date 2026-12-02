@@ -127,6 +127,8 @@ async function main() {
           });
           jobs.push(...found);
           console.log(`  ${src}: ${label} -> ${found.length}`);
+          stats.perSource = stats.perSource || {};
+          stats.perSource[src] = (stats.perSource[src] || 0) + found.length;
         } catch (err) {
           console.error(`  ! ${src} ${label}: ${err.message}`);
           stats.errors.push(`${src} failed for ${label}`);
@@ -143,17 +145,20 @@ async function main() {
   const exclude = settings.titleExclude.map(norm);
   const byKey = new Map();
 
+  const dropped = { title: 0, excluded: 0, location: 0, tooOld: 0, alreadySent: 0, duplicate: 0 };
+  const oldestAges = [];
   for (const j of jobs) {
     const t = norm(j.title);
-    if (!must.some((m) => t.includes(m))) continue;
-    if (exclude.some((x) => t.includes(x))) continue;
-    if (!locationOk(j)) continue;
+    if (!must.some((m) => t.includes(m))) { dropped.title++; continue; }
+    if (exclude.some((x) => t.includes(x))) { dropped.excluded++; continue; }
+    if (!locationOk(j)) { dropped.location++; continue; }
     const age = hoursAgo(j.postedAt);
-    if (age != null && age > settings.maxAgeHours) continue; // no date = source already filtered by date
+    if (age != null && age > settings.maxAgeHours) { dropped.tooOld++; oldestAges.push(Math.round(age)); continue; }
 
     const key = `${t.trim()}|${norm(j.company).trim()}`;
-    if (state.seen[key]) continue;
+    if (state.seen[key]) { dropped.alreadySent++; continue; }
     const existing = byKey.get(key);
+    if (existing) dropped.duplicate++;
     if (!existing || (j.description.length > existing.description.length)) byKey.set(key, { ...j, key });
   }
 
@@ -180,6 +185,9 @@ async function main() {
     .slice(0, settings.maxJobsToScore);
 
   console.log(`New candidate jobs after filtering: ${candidates.length}`);
+  stats.dropped = Object.entries(dropped).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ");
+  console.log(`Filtered out: ${stats.dropped || "none"}`);
+  if (oldestAges.length) console.log(`Ages of 'too old' jobs (hours): ${oldestAges.slice(0, 15).join(", ")}`);
 
   // --- 3. Resume review (only when a resume changed) ---
   const reviews = [];
