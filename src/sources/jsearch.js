@@ -18,12 +18,18 @@ export async function search({ title, location, country, maxAgeHours, remoteOnly
   });
   if (remoteOnly) params.set("work_from_home", "true");
 
-  const data = await fetchJson(`https://jsearch.p.rapidapi.com/search?${params}`, {
-    headers: {
-      "X-RapidAPI-Key": process.env.RAPIDAPI_KEY,
-      "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
-    },
-  });
+  const headers = {
+    "X-RapidAPI-Key": process.env.RAPIDAPI_KEY,
+    "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
+  };
+  // JSearch moved its search endpoint to /search-v2 (Nov 2026); fall back to /search just in case
+  let data;
+  try {
+    data = await fetchJson(`https://jsearch.p.rapidapi.com/search-v2?${params}`, { headers });
+  } catch (err) {
+    if (!/HTTP 404/.test(err.message)) throw err;
+    data = await fetchJson(`https://jsearch.p.rapidapi.com/search?${params}`, { headers });
+  }
 
   // v5 may nest results; accept any of the known shapes
   const list = Array.isArray(data.data) ? data.data

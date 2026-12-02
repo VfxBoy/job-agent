@@ -10,7 +10,14 @@ export default {
   ai: {
     provider: "nvidia",
     models: {
-      nvidia: "meta/llama-3.3-70b-instruct", // any chat model from build.nvidia.com
+      // NVIDIA retires models often, so list several: the first one that works is used,
+      // retired ones are skipped automatically. Current list: build.nvidia.com/models (Free Endpoint)
+      nvidia: [
+        "z-ai/glm-5.3-flash",
+        "deepseek-ai/deepseek-v4.1-flash",
+        "moonshotai/kimi-k3.1-pro",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+      ],
       claude: "claude-haiku-5-5",            // cheaper; use "claude-sonnet-5-5" for sharper advice
       gemini: "gemini-flash-latest",         // copy the exact model ID from Google AI Studio
       openai: "gpt-4o-mini",                 // or any model your OpenAI-compatible provider offers

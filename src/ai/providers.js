@@ -6,10 +6,21 @@ export function activeProvider() {
   return (process.env.AI_PROVIDER || settings.ai.provider).toLowerCase();
 }
 
-export function activeModel() {
+// Model list for the active provider (AI_MODEL overrides; a comma list is allowed)
+function modelList() {
   const p = activeProvider();
-  return process.env.AI_MODEL || settings.ai.models[p] || "";
+  const raw = process.env.AI_MODEL || settings.ai.models[p] || "";
+  return (Array.isArray(raw) ? raw : String(raw).split(",")).map((m) => m.trim()).filter(Boolean);
 }
+let workingModel = null; // remembered once a model answers
+const deadModels = new Set();
+
+export function activeModel() {
+  return workingModel || modelList().find((m) => !deadModels.has(m)) || "";
+}
+
+// Errors meaning "this model doesn't exist / was retired" -> try the next model
+const MODEL_GONE = /HTTP (404|410)|end of life|no longer available|not found|does not exist|unknown model|invalid model/i;
 
 const KEY_FOR = {
   nvidia: "NVIDIA_API_KEY",
@@ -26,9 +37,34 @@ export function checkAiConfigured() {
 }
 
 /** Send a system + user prompt, get text back. */
-export async function chat({ system, user, maxTokens = 4000 }) {
+export async function chat(args) {
+  if (activeProvider() === "mock") return callModel(args, "");
+  const candidates = workingModel ? [workingModel] : modelList().filter((m) => !deadModels.has(m));
+  if (!candidates.length) throw new Error("No working AI model left in settings.js — update the model list.");
+  let lastErr;
+  for (const model of candidates) {
+    try {
+      const out = await callModel(args, model);
+      if (workingModel !== model) console.log(`  AI model in use: ${model}`);
+      workingModel = model;
+      return stripThinking(out);
+    } catch (err) {
+      lastErr = err;
+      if (!MODEL_GONE.test(err.message)) throw err;
+      console.warn(`  ! Model ${model} unavailable, trying next: ${err.message.slice(0, 120)}`);
+      deadModels.add(model);
+    }
+  }
+  throw lastErr;
+}
+
+// Reasoning models may prepend <think>...</think>; drop it
+function stripThinking(text) {
+  return String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+}
+
+async function callModel({ system, user, maxTokens = 4000 }, model) {
   const p = activeProvider();
-  const model = activeModel();
 
   switch (p) {
     case "nvidia":
