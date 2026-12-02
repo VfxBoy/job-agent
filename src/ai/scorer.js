@@ -16,7 +16,7 @@ You compare job postings to a candidate's resumes and give honest, specific advi
 Always reply with valid JSON only — no extra text.`;
 
 /** Score jobs in batches. Returns map of jobId -> result. */
-export async function scoreJobs(jobs, resumes) {
+export async function scoreJobs(jobs, resumes, errors = []) {
   const results = new Map();
   const size = settings.ai.jobsPerAiCall;
   const priorities = settings.searches.map((s) => `${s.title} (${s.priority} priority)`).join(", ");
@@ -64,6 +64,7 @@ Return a JSON array with one object per job.`;
       }
     } catch (err) {
       console.error(`  ! AI scoring failed for batch ${i / size + 1}: ${err.message}`);
+      errors.push(err.message);
     }
   }
   return results;

@@ -21,7 +21,7 @@ export function buildReport({ scored, reviews, stats, dateLabel, provider, disco
   ${reviews.length ? section("Resume check", "Your resume changed (or this is the first run), so here's a full review.", reviews.map(reviewCard).join("")) : ""}
   ${top.length ? section("Apply", "Strong fits, score 7+", top.map(jobCard).join("")) : ""}
   ${maybe.length ? section("Worth a look", `Score ${settings.minScoreToEmail}–6`, maybe.map(jobCard).join("")) : ""}
-  ${!top.length && !maybe.length ? `<div style="background:#fff;border-radius:12px;padding:20px;font-size:15px">${stats.scored ? `None of the ${stats.scored} new jobs scored ${settings.minScoreToEmail}+ today.` : `No new matching jobs found today (${stats.fetched} found before filtering).`} The agent will check again tomorrow.</div>` : ""}
+  ${!top.length && !maybe.length ? `<div style="background:#fff;border-radius:12px;padding:20px;font-size:15px">${stats.scored ? `None of the ${stats.scored} new jobs scored ${settings.minScoreToEmail}+ today.` : stats.candidates ? `${stats.candidates} jobs matched your titles but the AI step failed, so they couldn't be scored. See the warning below.` : `No new matching jobs found today (${stats.fetched} found before filtering).`} The agent will check again tomorrow.</div>` : ""}
 
   <p style="color:#a1a1aa;font-size:12px;margin-top:24px">Sources: ${e(stats.perSource ? Object.entries(stats.perSource).map(([k, n]) => `${k} (${n})`).join(", ") : stats.sources.join(", ") || "none")}${stats.dropped ? ` · Filtered out: ${e(stats.dropped)}` : ""} · AI: ${e(provider)}${stats.errors.length ? `<br>Warnings: ${e(stats.errors.join(" | "))}` : ""}</p>
 </div></body></html>`;

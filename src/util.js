@@ -27,13 +27,23 @@ export function escapeHtml(s) {
 
 // Pull the first JSON array/object out of an AI reply (models sometimes wrap it in text)
 export function extractJson(text) {
-  const cleaned = text.replace(/```(?:json)?/gi, "");
+  const cleaned = String(text || "").replace(/```(?:json)?/gi, "");
   const start = cleaned.search(/[[{]/);
-  if (start === -1) throw new Error("No JSON found in AI reply");
+  if (start === -1) throw new Error(`No JSON in AI reply: "${cleaned.slice(0, 120)}"`);
   const open = cleaned[start];
   const close = open === "[" ? "]" : "}";
   const end = cleaned.lastIndexOf(close);
-  return JSON.parse(cleaned.slice(start, end + 1));
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    // Fallback: pull out each {...} object individually (handles trailing text / cut-off replies)
+    const objs = [];
+    for (const m of cleaned.matchAll(/\{[^{}]*(?:\[[^\]]*\][^{}]*)*\}/g)) {
+      try { objs.push(JSON.parse(m[0])); } catch {}
+    }
+    if (objs.length) return open === "[" ? objs : objs[0];
+    throw new Error(`AI reply was not valid JSON: "${cleaned.slice(0, 120)}"`);
+  }
 }
 
 export function localParts(date, timezone) {

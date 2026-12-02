@@ -131,7 +131,7 @@ async function main() {
           stats.perSource[src] = (stats.perSource[src] || 0) + found.length;
         } catch (err) {
           console.error(`  ! ${src} ${label}: ${err.message}`);
-          stats.errors.push(`${src} failed for ${label}`);
+          stats.errors.push(`${src} failed for ${label}: ${err.message.slice(0, 200)}`);
         }
       }
     }
@@ -202,13 +202,16 @@ async function main() {
   }
 
   // --- 4. AI scoring ---
-  const results = candidates.length ? await scoreJobs(candidates, resumes) : new Map();
+  const aiErrors = [];
+  const results = candidates.length ? await scoreJobs(candidates, resumes, aiErrors) : new Map();
+  stats.candidates = candidates.length;
+  for (const m of [...new Set(aiErrors)]) stats.errors.push(`AI: ${m.slice(0, 250)}`);
   const scored = candidates
     .filter((j) => results.has(j.id))
     .map((j) => ({ ...j, ai: results.get(j.id) }))
     .sort((a, b) => b.ai.score - a.ai.score);
   stats.scored = scored.length;
-  if (candidates.length && !scored.length) stats.errors.push("AI scoring returned no results");
+  if (candidates.length && !scored.length && !aiErrors.length) stats.errors.push("AI scoring returned no usable results");
 
   // --- 5. Email ---
   const dateLabel = new Intl.DateTimeFormat("en-CA", { timeZone: settings.timezone, weekday: "short", month: "short", day: "numeric" }).format(now);

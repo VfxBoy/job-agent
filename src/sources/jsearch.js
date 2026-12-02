@@ -25,7 +25,16 @@ export async function search({ title, location, country, maxAgeHours, remoteOnly
     },
   });
 
-  return (data.data || []).map((j) => ({
+  // v5 may nest results; accept any of the known shapes
+  const list = Array.isArray(data.data) ? data.data
+    : Array.isArray(data.data?.jobs) ? data.data.jobs
+    : Array.isArray(data.data?.data) ? data.data.data
+    : Array.isArray(data.jobs) ? data.jobs
+    : [];
+  if (!list.length && data.status && data.status !== "OK") {
+    throw new Error(`JSearch status ${data.status}: ${JSON.stringify(data.error || data.message || "").slice(0, 200)}`);
+  }
+  return list.map((j) => ({
     source: j.job_publisher ? `${j.job_publisher}` : "JSearch",
     sourceId: String(j.job_id),
     title: (j.job_title || "").trim(),
