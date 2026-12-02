@@ -13,8 +13,8 @@ export default {
       // NVIDIA retires models often, so list several: the first one that works is used,
       // retired ones are skipped automatically. Current list: build.nvidia.com/models (Free Endpoint)
       nvidia: [
-        "z-ai/glm-5.3-flash",
         "deepseek-ai/deepseek-v4.1-flash",
+        "z-ai/glm-5.3-flash",
         "moonshotai/kimi-k3.1-pro",
         "nvidia/nemotron-3-ultra-550b-a55b",
       ],

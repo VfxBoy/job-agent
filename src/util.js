@@ -1,9 +1,22 @@
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// fetch JSON with retries on rate limits / server errors
-export async function fetchJson(url, options = {}, { retries = 3 } = {}) {
+// fetch JSON with a timeout, and retries on network errors / rate limits / server errors
+export async function fetchJson(url, options = {}, { retries = 3, timeoutMs = 60000 } = {}) {
+  const safeUrl = url.replace(/(app_key|app_id|key)=[^&]+/g, "$1=***");
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, options);
+    let res;
+    try {
+      res = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (err) {
+      // Network-level failure: timeout, dropped connection, DNS...
+      const why = err.name === "TimeoutError" ? `timed out after ${timeoutMs / 1000}s` : `${err.message}${err.cause ? ` (${err.cause.code || err.cause.message})` : ""}`;
+      if (attempt < retries) {
+        console.warn(`  ! Network problem (${why}), retrying...`);
+        await sleep(3000 * 2 ** attempt);
+        continue;
+      }
+      throw new Error(`Network error calling ${safeUrl.split("?")[0]}: ${why}`);
+    }
     if (res.ok) return res.json();
 
     const body = await res.text().catch(() => "");
@@ -12,7 +25,6 @@ export async function fetchJson(url, options = {}, { retries = 3 } = {}) {
       await sleep(2000 * 2 ** attempt);
       continue;
     }
-    const safeUrl = url.replace(/(app_key|app_id|key)=[^&]+/g, "$1=***");
     throw new Error(`HTTP ${res.status} from ${safeUrl}: ${body.slice(0, 300)}`);
   }
 }

@@ -21,6 +21,8 @@ export function activeModel() {
 
 // Errors meaning "this model doesn't exist / was retired" -> try the next model
 const MODEL_GONE = /HTTP (404|410)|end of life|no longer available|not found|does not exist|unknown model|invalid model/i;
+// Errors meaning "this model's server is busy / not answering" -> try the next model
+const MODEL_FLAKY = /Network error|timed out|HTTP 5\d\d|HTTP 429|Empty reply/i;
 
 const KEY_FOR = {
   nvidia: "NVIDIA_API_KEY",
@@ -50,9 +52,15 @@ export async function chat(args) {
       return stripThinking(out);
     } catch (err) {
       lastErr = err;
-      if (!MODEL_GONE.test(err.message)) throw err;
-      console.warn(`  ! Model ${model} unavailable, trying next: ${err.message.slice(0, 120)}`);
-      deadModels.add(model);
+      if (MODEL_GONE.test(err.message)) {
+        console.warn(`  ! Model ${model} retired/unavailable, trying next: ${err.message.slice(0, 120)}`);
+        deadModels.add(model);
+      } else if (MODEL_FLAKY.test(err.message) && !workingModel) {
+        console.warn(`  ! Model ${model} not responding, trying next: ${err.message.slice(0, 120)}`);
+        deadModels.add(model); // skip it for the rest of this run only
+      } else {
+        throw err;
+      }
     }
   }
   throw lastErr;
@@ -82,6 +90,8 @@ async function callModel({ system, user, maxTokens = 4000 }, model) {
   }
 }
 
+const AI_FETCH = { retries: 1, timeoutMs: Number(process.env.AI_TIMEOUT_MS) || 150000 }; // AI replies can be slow on free servers
+
 async function openAiCompatible(baseUrl, apiKey, model, system, user, maxTokens) {
   const data = await fetchJson(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
@@ -95,8 +105,10 @@ async function openAiCompatible(baseUrl, apiKey, model, system, user, maxTokens)
         { role: "user", content: user },
       ],
     }),
-  });
-  return data.choices?.[0]?.message?.content || "";
+  }, AI_FETCH);
+  const msg = data.choices?.[0]?.message || {};
+  if (!msg.content && !msg.reasoning_content) throw new Error(`Empty reply from model: ${JSON.stringify(data).slice(0, 150)}`);
+  return msg.content || "";
 }
 
 async function claude(model, system, user, maxTokens) {
@@ -113,7 +125,7 @@ async function claude(model, system, user, maxTokens) {
       system,
       messages: [{ role: "user", content: user }],
     }),
-  });
+  }, AI_FETCH);
   return (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
 }
 
@@ -127,7 +139,7 @@ async function gemini(model, system, user, maxTokens) {
       contents: [{ role: "user", parts: [{ text: user }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens, responseMimeType: "application/json" },
     }),
-  });
+  }, AI_FETCH);
   return data.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
 }
 
